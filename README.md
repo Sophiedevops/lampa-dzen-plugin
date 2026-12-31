@@ -1,6 +1,6 @@
-# 🎬 Дзен Видео для Lampa (`v1.0.2`)
+# 🎬 Дзен Видео для Lampa (`v1.0.3`)
 
-[![Version](https://img.shields.io/badge/version-v1.0.2-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-v1.0.3-blue.svg)](#)
 [![Syntax](https://img.shields.io/badge/JavaScript-Strict%20ES5-yellow.svg)](#)
 [![Third-Party JS](https://img.shields.io/badge/third--party%20JS-0%20bytes%20by%20default-brightgreen.svg)](#-безопасность-и-приватность)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -66,7 +66,7 @@
 
 | Ключ (`Lampa.Storage`) | Название в интерфейсе | По умолчанию | Описание |
 | :--- | :--- | :--- | :--- |
-| `dzen_v1_quality` | **Приоритетное качество** | `1080p` | Выбор качества потока из HLS-манифеста или MP4: `1080p` (старт сразу в FullHD без мыльного разгона ABR), `720p`, `480p`, `360p`, `Авто (HLS)`. |
+| `dzen_v1_quality` | **Приоритетное качество** | `auto` (`Авто (HLS)`) | Рекомендуется `Авто (HLS)` (мгновенный старт master-потока на Android/TV); также доступны `1080p`, `720p`, `480p`, `360p`. |
 | `dzen_v1_hide_shorts` | **Скрывать короткие ролики (< 90 с)** | `true` (`Вкл`) | Фильтрует короткие вертикальные ролики и оставляет полноценные горизонтальные видео. |
 | `dzen_v1_allow_embed` | **Резервный iframe-плеер Дзена** | `false` (`Выкл`) | **Выкл:** только прямые потоки HLS/MP4, 0 байт стороннего JS. **Вкл:** резервный переход во встроенный iframe-плеер Дзена при недоступности прямого потока. |
 | `dzen_v1_cors_proxy` | **CORS-прокси (только Web)** | `""` (пусто) | URL собственного CORS-прокси для веб-версии Lampa в десктопном браузере (например, `https://your-proxy.example/?url=`). |
