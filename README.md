@@ -1,6 +1,6 @@
-# 🎬 Дзен Видео для Lampa (`v1.0.0`)
+# 🎬 Дзен Видео для Lampa (`v1.0.1`)
 
-[![Version](https://img.shields.io/badge/version-v1.0.0-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-v1.0.1-blue.svg)](#)
 [![Syntax](https://img.shields.io/badge/JavaScript-Strict%20ES5-yellow.svg)](#)
 [![Third-Party JS](https://img.shields.io/badge/third--party%20JS-0%20bytes%20by%20default-brightgreen.svg)](#-безопасность-и-приватность)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
