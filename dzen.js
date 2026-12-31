@@ -10,7 +10,7 @@
         };
     }
 
-    var PLUGIN_VERSION = '1.0.0';
+    var PLUGIN_VERSION = '1.0.1';
     var MENU_TITLE = 'Дзен Видео';
     var HISTORY_SOURCE = 'dzen';
     var STORAGE_PREFIX = 'dzen_v1_';
@@ -33,7 +33,7 @@
     var SHELF_CACHE_MAX_KEYS = 16;
     var SHELF_CACHE_CARDS = 12;
     var CARDS_PER_ROW = 16;
-    var SHELVES_PER_BATCH = 2;
+    var SHELVES_PER_BATCH = 3;
     var MAX_PAGINATION_HOPS = 40;
     var EXPIRES_MARGIN_SEC = 300;
     var CLICK_GUARD_MS = 1500;
@@ -1660,21 +1660,20 @@
         return comp;
     }
 
-    // Экран раздела: каждый подраздел — отдельная полка с кнопкой «Ещё»
+    // Экран раздела: загружаем ВСЕ подразделы (4–6 полок), чтобы на любом экране (1080p/4K/TV)
+    // гарантированно отображались все подразделы без застревания на 2 строках
     function SectionHubPage(object) {
         var comp = Lampa.Maker.make('Main', object);
         var section = findSectionById(object && object.sectionId);
-        var queue = [];
-        var loading = false;
         var destroyed = false;
 
-        var loadSubBatch = function (subsBatch, done) {
-            if (!subsBatch.length) {
+        var loadAllSubs = function (subsList, done) {
+            if (!subsList.length) {
                 done([]);
                 return;
             }
-            var lines = new Array(subsBatch.length);
-            var pending = subsBatch.length;
+            var lines = new Array(subsList.length);
+            var pending = subsList.length;
             var finished = false;
             var finish = function () {
                 if (finished) return;
@@ -1687,7 +1686,7 @@
                 done(out);
             };
             var i;
-            for (i = 0; i < subsBatch.length; i++) {
+            for (i = 0; i < subsList.length; i++) {
                 (function (sub, idx) {
                     fetchShelfCached('sub_' + sub.id, buildSubUrl(sub), 12, 2, function (err, res) {
                         if (!err && res && res.cards.length) {
@@ -1701,49 +1700,23 @@
                         pending -= 1;
                         if (pending <= 0) finish();
                     });
-                })(subsBatch[i], i);
+                })(subsList[i], i);
             }
         };
 
         comp.use({
             onCreate: function () {
                 var self = this;
-                queue = section.subs.slice();
-                var first = queue.splice(0, SHELVES_PER_BATCH);
-                loadSubBatch(first, function (lines) {
+                var allSubs = section.subs.slice();
+                loadAllSubs(allSubs, function (lines) {
                     if (destroyed) return;
-                    if (!lines.length && queue.length) {
-                        var retry = queue.splice(0, SHELVES_PER_BATCH);
-                        loadSubBatch(retry, function (lines2) {
-                            if (destroyed) return;
-                            if (!lines2.length) self.empty(tr('dzen_empty', 'Видео не найдены'));
-                            else self.build(lines2);
-                        });
-                        return;
-                    }
                     if (!lines.length) self.empty(tr('dzen_empty', 'Видео не найдены'));
                     else self.build(lines);
-                });
-            },
-            onNext: function (resolve, reject) {
-                if (destroyed || loading || !queue.length) {
-                    reject();
-                    return;
-                }
-                loading = true;
-                var batch = queue.splice(0, SHELVES_PER_BATCH);
-                loadSubBatch(batch, function (lines) {
-                    loading = false;
-                    if (destroyed) { reject(); return; }
-                    if (lines.length) resolve(lines);
-                    else reject();
                 });
             },
             onInstance: setupLineInstance,
             onDestroy: function () {
                 destroyed = true;
-                loading = false;
-                queue = [];
             }
         });
         return comp;
