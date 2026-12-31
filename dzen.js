@@ -10,7 +10,7 @@
         };
     }
 
-    var PLUGIN_VERSION = '1.0.1';
+    var PLUGIN_VERSION = '1.0.2';
     var MENU_TITLE = 'Дзен Видео';
     var HISTORY_SOURCE = 'dzen';
     var STORAGE_PREFIX = 'dzen_v1_';
@@ -20,7 +20,7 @@
     var KEY_PROXY = STORAGE_PREFIX + 'cors_proxy';
     var KEY_SHORTS = STORAGE_PREFIX + 'hide_shorts';
     var KEY_EMBED = STORAGE_PREFIX + 'allow_embed';
-    var KEY_SHELF_CACHE = STORAGE_PREFIX + 'shelf_cache';
+    var KEY_SHELF_CACHE = STORAGE_PREFIX + 'shelf_cache_v2';
 
     var HISTORY_LIMIT = 20;
     var REQ_TIMEOUT = 10000;
@@ -710,6 +710,7 @@
         var img = resolveImageUrl(item, v);
         var streams = extractStreamsFromVideo(v);
         var watchLink = safeDzenUrl(item.link || ('https://dzen.ru/video/watch/' + encodeURIComponent(vid)));
+        var pubDate = parseInt(item.publication_date || item.publicationDate || v.publication_date || v.publicationDate || 0, 10) || 0;
 
         var metaParts = [];
         if (channel) metaParts.push(channel);
@@ -729,11 +730,20 @@
             channel: channel,
             duration: dur,
             views: viewsStr,
+            pubDate: pubDate,
             watchLink: watchLink,
             hlsUrl: streams.hls,
             mp4Map: streams.mp4Map,
             params: { module: getCardModules() }
         };
+    }
+
+    function sortCardsNewestFirst(cards) {
+        if (!Array.isArray(cards) || cards.length < 2) return cards;
+        cards.sort(function (a, b) {
+            return (b.pubDate || 0) - (a.pubDate || 0);
+        });
+        return cards;
     }
 
     function extractFeedResponse(data) {
@@ -748,6 +758,7 @@
             seen[card.dzenId] = true;
             cards.push(card);
         }
+        sortCardsNewestFirst(cards);
         var moreLink = '';
         if (root && root.more && typeof root.more.link === 'string') {
             moreLink = safeDzenUrl(root.more.link);
@@ -772,6 +783,7 @@
 
         var step = function () {
             if (!curUrl || hops >= limitHops || collected.length >= targetCount) {
+                sortCardsNewestFirst(collected);
                 cb(collected.length ? null : 'empty', {
                     cards: collected,
                     moreLink: curUrl || '',
@@ -784,6 +796,7 @@
             hops += 1;
             dzenApiGet(reqUrl, function (err, data) {
                 if (err || !data) {
+                    sortCardsNewestFirst(collected);
                     cb(collected.length ? null : (err || 'empty'), {
                         cards: collected,
                         moreLink: '',
@@ -804,6 +817,7 @@
                 if (collected.length < targetCount && curUrl && hops < limitHops) {
                     step();
                 } else {
+                    sortCardsNewestFirst(collected);
                     cb(collected.length ? null : 'empty', {
                         cards: collected,
                         moreLink: curUrl,
@@ -847,6 +861,7 @@
             channel: channel,
             duration: parseInt(it.duration, 10) || 0,
             views: viewsStr,
+            pubDate: parseInt(it.pubDate, 10) || 0,
             watchLink: safeDzenUrl(it.watchLink || ('https://dzen.ru/video/watch/' + encodeURIComponent(it.dzenId))),
             hlsUrl: safeDzenUrl(it.hlsUrl || ''),
             mp4Map: {},
@@ -891,6 +906,7 @@
                     channel: stripTags(c.channel || '').substring(0, 48),
                     duration: c.duration || 0,
                     views: c.views || '',
+                    pubDate: c.pubDate || 0,
                     img: safeDzenUrl(c.img || ''),
                     watchLink: safeDzenUrl(c.watchLink || ''),
                     hlsUrl: safeDzenUrl(c.hlsUrl || '')
@@ -1301,7 +1317,7 @@
         closeEmbedOverlay(false);
         pushHistory(card);
 
-        var prefQ = String(storageGet(KEY_QUALITY, 'auto') || 'auto');
+        var prefQ = String(storageGet(KEY_QUALITY, '1080p') || '1080p');
 
         resolveFreshStreams(card, function (resolved) {
             if (seq !== playSessionSeq) return;
@@ -1843,13 +1859,13 @@
                 name: KEY_QUALITY,
                 type: 'select',
                 values: {
-                    auto: tr('dzen_set_quality_auto', 'Авто (HLS)'),
                     '1080p': '1080p',
                     '720p': '720p',
                     '480p': '480p',
-                    '360p': '360p'
+                    '360p': '360p',
+                    auto: tr('dzen_set_quality_auto', 'Авто (HLS)')
                 },
-                default: 'auto'
+                default: '1080p'
             },
             field: {
                 name: tr('dzen_set_quality_name', 'Приоритетное качество'),
