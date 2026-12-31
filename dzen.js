@@ -10,7 +10,7 @@
         };
     }
 
-    var PLUGIN_VERSION = '1.0.2';
+    var PLUGIN_VERSION = '1.0.3';
     var MENU_TITLE = 'Дзен Видео';
     var HISTORY_SOURCE = 'dzen';
     var STORAGE_PREFIX = 'dzen_v1_';
@@ -497,13 +497,16 @@
         return list;
     }
 
-    function requestDzenText(url, validator, cb) {
+    function requestDzenText(url, validator, cb, customTimeout) {
         if (!isAllowedHost(url)) {
             cb('blocked_host', null);
             return;
         }
+        var timeoutMs = customTimeout || REQ_TIMEOUT;
         var target = url;
-        if (target.indexOf('zen_sso_checked=') === -1) {
+        var parts = parseUrlParts(target);
+        var isDzenHost = !!(parts && (parts.host === 'dzen.ru' || parts.host.slice(-8) === '.dzen.ru'));
+        if (isDzenHost && target.indexOf('zen_sso_checked=') === -1) {
             target += (target.indexOf('?') === -1 ? '?' : '&') + 'zen_sso_checked=1';
         }
 
@@ -513,7 +516,7 @@
                 return;
             }
             var proxied = proxies[idx] + encodeURIComponent(target);
-            xhrText(proxied, REQ_TIMEOUT, function (err, text) {
+            xhrText(proxied, timeoutMs, function (err, text) {
                 if (!err && text && (!validator || validator(text))) {
                     cb(null, text);
                     return;
@@ -524,23 +527,27 @@
 
         if (isTvOrAndroid() && window.Lampa && Lampa.Reguest) {
             var net = new Lampa.Reguest();
-            net.timeout(REQ_TIMEOUT);
+            net.timeout(timeoutMs);
             net.native(target, function (resp) {
                 var txt = (typeof resp === 'string') ? resp : JSON.stringify(resp);
                 if (txt && (!validator || validator(txt))) {
                     cb(null, txt);
                     return;
                 }
-                tryProxies(buildProxyList(false), 0);
+                var customTvProxy = isValidProxyBase(storageGet(KEY_PROXY, ''));
+                if (customTvProxy) tryProxies([customTvProxy], 0);
+                else cb('native_invalid', null);
             }, function () {
-                tryProxies(buildProxyList(false), 0);
+                var customTvProxy2 = isValidProxyBase(storageGet(KEY_PROXY, ''));
+                if (customTvProxy2) tryProxies([customTvProxy2], 0);
+                else cb('native_err', null);
             }, false, { dataType: 'text' });
             return;
         }
 
         var customProxy = isValidProxyBase(storageGet(KEY_PROXY, ''));
         if (customProxy) {
-            xhrText(customProxy + encodeURIComponent(target), REQ_TIMEOUT, function (errC, textC) {
+            xhrText(customProxy + encodeURIComponent(target), timeoutMs, function (errC, textC) {
                 if (!errC && textC && (!validator || validator(textC))) {
                     cb(null, textC);
                     return;
@@ -1229,8 +1236,17 @@
         } catch (ec1) {}
     }
 
+    function stopPlayLoading() {
+        try {
+            if (window.Lampa && Lampa.Loading && typeof Lampa.Loading.stop === 'function') {
+                Lampa.Loading.stop();
+            }
+        } catch (e) {}
+    }
+
     function releasePlayLock() {
         playLock = false;
+        stopPlayLoading();
         if (playLockTimer) {
             clearTimeout(playLockTimer);
             playLockTimer = null;
@@ -1242,9 +1258,11 @@
             cb({ hls: card.hlsUrl, mp4Map: card.mp4Map || {}, embedUrl: '' });
             return;
         }
+        // Прямой приоритетный запрос мимо очереди полок apiQueue для мгновенного отклика по тапу
         var q = String(card.title || card.dzenId || '').substring(0, 60);
-        dzenApiGet(API_SEARCH + encodeURIComponent(q), function (err, data) {
-            if (!err && data) {
+        requestDzenText(API_SEARCH + encodeURIComponent(q), isJsonResponse, function (err, text) {
+            var data = (!err && text) ? parseJsonSafe(text) : null;
+            if (data) {
                 var res = extractFeedResponse(data);
                 var i;
                 for (i = 0; i < res.cards.length; i++) {
@@ -1268,8 +1286,8 @@
                     return;
                 }
                 cb({ hls: '', mp4Map: {}, embedUrl: '' });
-            });
-        });
+            }, 5000);
+        }, 4500);
     }
 
     function launchNativeLampaPlayer(seq, card, primaryUrl, qualityDict) {
@@ -1317,7 +1335,18 @@
         closeEmbedOverlay(false);
         pushHistory(card);
 
-        var prefQ = String(storageGet(KEY_QUALITY, '1080p') || '1080p');
+        var prefQ = String(storageGet(KEY_QUALITY, 'auto') || 'auto');
+        var needsNetwork = !(card.hlsUrl && isStreamFresh(card.hlsUrl)) || (prefQ !== 'auto' && isTvOrAndroid());
+        if (needsNetwork) {
+            try {
+                if (window.Lampa && Lampa.Loading && typeof Lampa.Loading.start === 'function') {
+                    Lampa.Loading.start(function () {
+                        playSessionSeq += 1;
+                        releasePlayLock();
+                    });
+                }
+            } catch (el) {}
+        }
 
         resolveFreshStreams(card, function (resolved) {
             if (seq !== playSessionSeq) return;
@@ -1347,7 +1376,7 @@
                     parsedQ['Авто (HLS)'] = hls;
                     var chosen = pickPreferredQuality(parsedQ, prefQ) || hls;
                     launchNativeLampaPlayer(seq, card, chosen, parsedQ);
-                });
+                }, 2500);
                 return;
             }
 
@@ -1859,13 +1888,13 @@
                 name: KEY_QUALITY,
                 type: 'select',
                 values: {
+                    auto: tr('dzen_set_quality_auto', 'Авто (HLS)'),
                     '1080p': '1080p',
                     '720p': '720p',
                     '480p': '480p',
-                    '360p': '360p',
-                    auto: tr('dzen_set_quality_auto', 'Авто (HLS)')
+                    '360p': '360p'
                 },
-                default: '1080p'
+                default: 'auto'
             },
             field: {
                 name: tr('dzen_set_quality_name', 'Приоритетное качество'),
